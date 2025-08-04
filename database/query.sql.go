@@ -12,6 +12,48 @@ import (
 	"github.com/lib/pq"
 )
 
+const getAllScheme = `-- name: GetAllScheme :many
+SELECT id, title, category, shortdescription, eligibility, benefit, documents, applicationprocess, deadline, website, department, contact, color, created_at FROM "scheme"
+`
+
+func (q *Queries) GetAllScheme(ctx context.Context) ([]Scheme, error) {
+	rows, err := q.db.QueryContext(ctx, getAllScheme)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Scheme
+	for rows.Next() {
+		var i Scheme
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Category,
+			&i.Shortdescription,
+			pq.Array(&i.Eligibility),
+			&i.Benefit,
+			pq.Array(&i.Documents),
+			&i.Applicationprocess,
+			&i.Deadline,
+			&i.Website,
+			&i.Department,
+			&i.Contact,
+			&i.Color,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getByCategory = `-- name: GetByCategory :many
 SELECT id, title, category, shortdescription, eligibility, benefit, documents, applicationprocess, deadline, website, department, contact, color, created_at FROM "scheme" WHERE "category" = $1
 `
@@ -54,18 +96,60 @@ func (q *Queries) GetByCategory(ctx context.Context, category string) ([]Scheme,
 	return items, nil
 }
 
-const getById = `-- name: GetById :one
-SELECT id, question, answer, scheme_id FROM "faqs" WHERE "id" = $1
+const getFaqById = `-- name: GetFaqById :many
+SELECT id, question, answer, scheme_id FROM "faqs" WHERE "scheme_id" = $1
 `
 
-func (q *Queries) GetById(ctx context.Context, id int32) (Faq, error) {
-	row := q.db.QueryRowContext(ctx, getById, id)
-	var i Faq
+func (q *Queries) GetFaqById(ctx context.Context, schemeID sql.NullInt32) ([]Faq, error) {
+	rows, err := q.db.QueryContext(ctx, getFaqById, schemeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Faq
+	for rows.Next() {
+		var i Faq
+		if err := rows.Scan(
+			&i.ID,
+			&i.Question,
+			&i.Answer,
+			&i.SchemeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getSchemeById = `-- name: GetSchemeById :one
+SELECT id, title, category, shortdescription, eligibility, benefit, documents, applicationprocess, deadline, website, department, contact, color, created_at FROM "scheme" WHERE "id" = $1
+`
+
+func (q *Queries) GetSchemeById(ctx context.Context, id int32) (Scheme, error) {
+	row := q.db.QueryRowContext(ctx, getSchemeById, id)
+	var i Scheme
 	err := row.Scan(
 		&i.ID,
-		&i.Question,
-		&i.Answer,
-		&i.SchemeID,
+		&i.Title,
+		&i.Category,
+		&i.Shortdescription,
+		pq.Array(&i.Eligibility),
+		&i.Benefit,
+		pq.Array(&i.Documents),
+		&i.Applicationprocess,
+		&i.Deadline,
+		&i.Website,
+		&i.Department,
+		&i.Contact,
+		&i.Color,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -88,7 +172,7 @@ func (q *Queries) GetUser(ctx context.Context, email string) (User, error) {
 }
 
 const insertFaqs = `-- name: InsertFaqs :one
-INSERT INTO "faqs" (question,answer,scheme_id) VALUES($1,$2,$3) RETURNING id
+INSERT INTO "faqs" (question,answer,scheme_id) VALUES($1,$2,$3) RETURNING id, question, answer, scheme_id
 `
 
 type InsertFaqsParams struct {
@@ -97,11 +181,16 @@ type InsertFaqsParams struct {
 	SchemeID sql.NullInt32
 }
 
-func (q *Queries) InsertFaqs(ctx context.Context, arg InsertFaqsParams) (int32, error) {
+func (q *Queries) InsertFaqs(ctx context.Context, arg InsertFaqsParams) (Faq, error) {
 	row := q.db.QueryRowContext(ctx, insertFaqs, arg.Question, arg.Answer, arg.SchemeID)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
+	var i Faq
+	err := row.Scan(
+		&i.ID,
+		&i.Question,
+		&i.Answer,
+		&i.SchemeID,
+	)
+	return i, err
 }
 
 const insertScheme = `-- name: InsertScheme :one
